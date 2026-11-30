@@ -7,6 +7,7 @@ instead of leaving gaps on continuation lines omitted from coverage.py reports.
 ## Features
 
 - Green for covered statements, red for uncovered statements, amber for partially covered branches.
+- `else:` and `finally:` keyword lines, which coverage.py never measures, are colored from the first measured statement of their block.
 - Continuous backgrounds across multi-line expressions.
 - Blank lines between measured statements inherit the previous statement's color, including color transitions.
 - Automatic refresh when the XML report changes.
@@ -108,6 +109,7 @@ All settings use the `pythonStatementCoverage.` prefix.
 | `reportPath` | `.vscode/coverage.xml` | Absolute path or path relative to the workspace folder. The default falls back to root `coverage.xml`. |
 | `pythonPath` | empty | Python executable; auto-detects `.venv`, `python.defaultInterpreterPath`, then system Python. |
 | `fillBlankLines` | `true` | Fill whitespace-only gaps with the previous statement's color. |
+| `paintClauseLines` | `true` | Color `else:`/`finally:` keyword lines from the first measured statement of their block. |
 | `hideStale` | `true` | Hide files saved after report generation. Unsaved files are always hidden. |
 | `showRuler` | `true` | Show coverage markers in the overview ruler. |
 | `coveredColor` | `rgba(45, 100, 35, 0.5)` | Covered background. |
@@ -124,6 +126,9 @@ shows the original report line. It does not mean each continuation line was meas
 This approximates PyCharm's visual presentation; it does not reproduce its coverage engine.
 In particular, a covered `def` line indicates that the function was defined, not that its
 body ran. Comments and unmeasured statements between measured statements are not filled.
+`else:` and `finally:` keyword lines are not measured by coverage.py; they inherit the
+state of the first measured statement of their block, a visual inference controlled by
+`paintClauseLines`. Blocks without measured statements (for example dead code) stay unpainted.
 Whitespace gaps between different states continue the previous statement's color; this is visual grouping, not an additional coverage measurement.
 
 Reports must resolve to local source paths. Container/remote path remapping is not yet

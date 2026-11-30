@@ -2,7 +2,7 @@
   "name": "python-statement-coverage",
   "displayName": "Python Statement Coverage",
   "description": "PyCharm-style coverage backgrounds across complete Python statements.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "Toximiner",
   "license": "MIT",
   "engines": {
@@ -90,6 +90,12 @@
           "default": true,
           "scope": "resource",
           "description": "Fill blank lines between measured statements using the previous statement's color, including transitions between different coverage states. Does not bridge comments or unmeasured code."
+        },
+        "pythonStatementCoverage.paintClauseLines": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Color `else:` and `finally:` keyword lines using the state of the first measured statement of their block. coverage.py never measures the keyword line itself; blocks without measured statements stay unpainted."
         },
         "pythonStatementCoverage.hideStale": {
           "type": "boolean",
