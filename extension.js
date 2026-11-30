@@ -136,6 +136,7 @@ function activate(context) {
         const data = await analyze(pythonPath(folder, config), {
           workspace: folder.uri.fsPath, report, files: [...files], hideStale: config.get('hideStale'),
           fillBlankLines: config.get('fillBlankLines', true),
+          paintClauseLines: config.get('paintClauseLines', true),
         });
         for (const [file, result] of Object.entries(data)) {
           results.set(file, result);

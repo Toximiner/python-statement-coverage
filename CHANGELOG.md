@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- Color `else:` and `finally:` keyword lines using the state of the first measured statement of their block; coverage.py never measures the keyword line itself.
+- Add the `paintClauseLines` setting (on by default).
+
 ## 0.1.3
 
 - Add an extension icon showing complete statements and coverage states.

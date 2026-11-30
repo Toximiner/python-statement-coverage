@@ -1,9 +1,11 @@
 """Expand Cobertura line coverage to Python logical statements; never import project code."""
 
+import ast
 import bisect
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tokenize
 import xml.etree.ElementTree as ET
@@ -34,6 +36,47 @@ def statement_spans(source):
     return spans
 
 
+def clause_blocks(source):
+    """Map keyword-only `else:`/`finally:` lines to the first and last line of their block."""
+    source_lines = source.splitlines()
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return {}
+    nodes = (ast.If, ast.Try) + ((ast.TryStar,) if hasattr(ast, "TryStar") else ())
+    blocks = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, nodes):
+            continue
+        boundary = max(statement.end_lineno for statement in node.body)
+        for handler in getattr(node, "handlers", None) or []:
+            boundary = max(boundary, *(statement.end_lineno for statement in handler.body))
+        for body, keyword in ((node.orelse, "else"), (getattr(node, "finalbody", None), "finally")):
+            if not body:
+                continue
+            candidate = body[0].lineno - 1
+            if candidate <= boundary or not 0 < candidate <= len(source_lines):
+                continue
+            if not re.match(r"^\s*" + keyword + r"\s*:", source_lines[candidate - 1]):
+                continue
+            blocks[candidate] = (body[0].lineno, body[-1].end_lineno)
+    return blocks
+
+
+def paint_clause_lines(source, result):
+    """Color `else:`/`finally:` keyword lines from the first measured line of their block."""
+    blocks = clause_blocks(source)
+    if not blocks:
+        return
+    numbers = sorted(result)
+    for header, (first, last) in blocks.items():
+        if header in result:
+            continue
+        index = bisect.bisect_left(numbers, first)
+        if index < len(numbers) and numbers[index] <= last:
+            result[header] = result[numbers[index]]
+
+
 def line_state(line):
     if int(line.get("hits", "0")) == 0:
         return "uncovered"
@@ -43,7 +86,7 @@ def line_state(line):
     return "covered"
 
 
-def expand_coverage(source, lines, fill_blank_lines=True):
+def expand_coverage(source, lines, fill_blank_lines=True, paint_clauses=True):
     """Keep explicit measurements authoritative, expanding only unmeasured continuations."""
     spans = statement_spans(source)
     starts = [start for start, _ in spans]
@@ -57,6 +100,9 @@ def expand_coverage(source, lines, fill_blank_lines=True):
         if number <= end:
             for continuation in range(start, end + 1):
                 result.setdefault(continuation, (state, number))
+
+    if paint_clauses:
+        paint_clause_lines(source, result)
 
     if fill_blank_lines:
         source_lines = source.splitlines()
@@ -132,7 +178,8 @@ def analyze(request):
             with tokenize.open(filename) as source_file:
                 source = source_file.read()
             lines = list(index[filename].values())
-            ranges = expand_coverage(source, lines, request.get("fillBlankLines", True))
+            ranges = expand_coverage(source, lines, request.get("fillBlankLines", True),
+                                     request.get("paintClauseLines", True))
             # Percentages are based on original report entries, never on expanded display lines.
             total = len(lines)
             covered = sum(int(line.get("hits", "0")) > 0 for line in lines)

@@ -95,6 +95,80 @@ class StatementTests(unittest.TestCase):
         self.assertEqual([(r['start'], r['end']) for r in ranges], [(1, 1), (3, 3)])
 
 
+class ClauseLineTests(unittest.TestCase):
+    def test_else_line_inherits_covered_block(self):
+        source = 'if x:\n    a()\nelse:\n    b()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'}, {'number': '4', 'hits': '1'}]
+        self.assertEqual(states(source, lines), {1: 'covered', 2: 'covered', 3: 'covered', 4: 'covered'})
+
+    def test_else_line_inherits_uncovered_block(self):
+        source = 'if x:\n    a()\nelse:\n    b()\n'
+        lines = [{'number': '1', 'hits': '1', 'branch': 'true', 'condition-coverage': '50% (1/2)'},
+                 {'number': '2', 'hits': '1'}, {'number': '4', 'hits': '0'}]
+        self.assertEqual(states(source, lines), {1: 'partial', 2: 'covered', 3: 'uncovered', 4: 'uncovered'})
+
+    def test_else_line_inherits_partial_first_statement(self):
+        source = 'if x:\n    a()\nelse:\n    if y:\n        b()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'},
+                 {'number': '4', 'hits': '1', 'branch': 'true', 'condition-coverage': '50% (1/2)'},
+                 {'number': '5', 'hits': '1'}]
+        self.assertEqual(states(source, lines),
+                         {1: 'covered', 2: 'covered', 3: 'partial', 4: 'partial', 5: 'covered'})
+
+    def test_else_range_anchor_points_at_block_first_line(self):
+        source = 'if x:\n    a()\nelse:\n    b()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'}, {'number': '4', 'hits': '1'}]
+        self.assertEqual(expand_coverage(source, lines),
+                         [{'start': 1, 'end': 1, 'state': 'covered', 'anchor': 1},
+                          {'start': 2, 'end': 2, 'state': 'covered', 'anchor': 2},
+                          {'start': 3, 'end': 4, 'state': 'covered', 'anchor': 4}])
+
+    def test_try_else_and_finally_lines(self):
+        source = 'try:\n    a()\nexcept E:\n    c()\nelse:\n    b()\nfinally:\n    d()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'},
+                 {'number': '3', 'hits': '1'}, {'number': '4', 'hits': '1'},
+                 {'number': '6', 'hits': '1'}, {'number': '8', 'hits': '0'}]
+        self.assertEqual(states(source, lines),
+                         {1: 'covered', 2: 'covered', 3: 'covered', 4: 'covered',
+                          5: 'covered', 6: 'covered', 7: 'uncovered', 8: 'uncovered'})
+
+    def test_elif_chain_paints_only_final_else(self):
+        source = 'if x:\n    a()\nelif y:\n    b()\nelse:\n    c()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'},
+                 {'number': '3', 'hits': '1'}, {'number': '4', 'hits': '0'},
+                 {'number': '6', 'hits': '1'}]
+        self.assertEqual(states(source, lines),
+                         {1: 'covered', 2: 'covered', 3: 'covered', 4: 'uncovered', 5: 'covered', 6: 'covered'})
+
+    def test_unmeasured_else_block_stays_unpainted(self):
+        source = 'if x:\n    a()\nelse:\n    b()\n'
+        self.assertEqual(states(source, [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'}]),
+                         {1: 'covered', 2: 'covered'})
+
+    def test_try_else_with_untracked_body_stays_unpainted(self):
+        source = 'def f(x):\n    try:\n        return 1 / x\n    except ZeroDivisionError:\n' \
+                 '        return None\n    else:\n        return 0\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'},
+                 {'number': '3', 'hits': '1'}, {'number': '4', 'hits': '1'}, {'number': '5', 'hits': '1'}]
+        self.assertNotIn(6, states(source, lines))
+
+    def test_same_line_else_body_is_not_reshaped(self):
+        source = 'if x:\n    a()\nelse: b()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'}, {'number': '3', 'hits': '1'}]
+        self.assertEqual(states(source, lines), {1: 'covered', 2: 'covered', 3: 'covered'})
+
+    def test_else_text_in_comment_stays_unpainted(self):
+        source = 'x = 1\n\n# else:\ny = 2\n'
+        self.assertEqual(states(source, [{'number': '1', 'hits': '1'}, {'number': '4', 'hits': '1'}]),
+                         {1: 'covered', 4: 'covered'})
+
+    def test_clause_painting_can_be_disabled(self):
+        source = 'if x:\n    a()\nelse:\n    b()\n'
+        lines = [{'number': '1', 'hits': '1'}, {'number': '2', 'hits': '1'}, {'number': '4', 'hits': '1'}]
+        self.assertEqual([(r['start'], r['end']) for r in expand_coverage(source, lines, True, False)],
+                         [(1, 1), (2, 2), (4, 4)])
+
+
 class ReportTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
